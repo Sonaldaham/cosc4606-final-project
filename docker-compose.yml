@@ -1,0 +1,113 @@
+services:
+
+  postgres_bd:
+    image: postgres:15
+    container_name: postgres_bd
+    environment:
+      POSTGRES_USER: skoggalaliyannage
+      POSTGRES_PASSWORD: jFZYbLD3NLw8sfiN
+      POSTGRES_DB: skoggalaliyannage_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: minioP@szw0rD
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  spark-master:
+    image: apache/spark:3.5.0
+    container_name: spark-master
+    environment:
+      SPARK_MODE: master
+      SPARK_MASTER_PORT: 7077
+      SPARK_MASTER_WEBUI_PORT: 8080
+    ports:
+      - "7077:7077"
+      - "8081:8080"
+    volumes:
+      - ./spark_jobs:/opt/spark_jobs
+
+  spark-worker-1:
+    image: apache/spark:3.5.0
+    container_name: spark-worker-1
+    environment:
+      SPARK_MODE: worker
+      SPARK_MASTER: spark://spark-master:7077
+    depends_on:
+      - spark-master
+    volumes:
+      - ./spark_jobs:/opt/spark_jobs
+      - ./spark_jobs:/opt/spark-apps
+
+  spark-worker-2:
+    image: apache/spark:3.5.0
+    container_name: spark-worker-2
+    environment:
+      SPARK_MODE: worker
+      SPARK_MASTER: spark://spark-master:7077
+    depends_on:
+      - spark-master
+    volumes:
+      - ./spark_jobs:/opt/spark_jobs
+      - ./spark_jobs:/opt/spark-apps
+
+  airflow:
+    image: apache/airflow:2.10.0-python3.10
+    container_name: airflow
+    depends_on:
+      - postgres_bd
+      - spark-master
+    ports:
+      - "8080:8080"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://skoggalaliyannage:jFZYbLD3NLw8sfiN@postgres_bd:5432/airflow
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./spark_jobs:/opt/spark_jobs
+    command: >
+      bash -c "pip install pyspark &&
+               airflow db init &&
+               airflow users create --username admin --password admin --role Admin --firstname a --lastname a --email admin@example.com &&
+               airflow webserver & airflow scheduler"
+
+  games_dashboard:
+    build:
+      context: ./streamlit_app
+    container_name: games_dashboard
+    depends_on:
+      - postgres_bd
+    ports:
+      - "9002:8501"
+    environment:
+      DB_HOST: postgres_bd
+      DB_USER: skoggalaliyannage
+      DB_PASSWORD: jFZYbLD3NLw8sfiN
+      DB_NAME: skoggalaliyannage_db
+
+volumes:
+  postgres_data:
+  minio_data:
+
+
+
+
+
+
+
+
+
